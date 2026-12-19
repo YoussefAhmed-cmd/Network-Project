@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
 sys.path.insert(0, str(ROOT / "tests"))
-from run_baseline import count_repeated_execution  # noqa: E402
+from run_baseline import count_repeated_execution  # pyright: ignore[reportMissingImports]  # noqa: E402
 
 PORT = 5000
 WORKERS = 4
@@ -99,6 +99,13 @@ def check_run(name, summary, tasks, run_dir):
     if name == "loss10" and not summary["duplicate_results_dropped"]:
         problems.append("duplicate suppression did not trigger")
     return problems
+
+
+def summarize(values):
+    """Return the requested min/median/max tuple for a non-empty metric series."""
+    if not values:
+        return None
+    return min(values), statistics.median(values), max(values)
 
 
 def run_one(name, run_number, seed, args):
@@ -207,9 +214,11 @@ def main():
                 if is_new:
                     writer.writeheader()
                 writer.writerow(row)
-        counts = [row["reassigned_task_count"] for row in rows if row["scenario"] == name]
-        print(f"{name}: reassigned_task_count min/median/max = "
-              f"{min(counts)}/{statistics.median(counts)}/{max(counts)}", flush=True)
+        scenario_rows = [row for row in rows if row["scenario"] == name]
+        for metric in ("reassigned_task_count", "duplicate_results_dropped"):
+            stats = summarize([row[metric] for row in scenario_rows])
+            print(f"{name}: {metric} min/median/max = "
+                  f"{stats[0]}/{stats[1]}/{stats[2]}", flush=True)
     return 0 if all(row["accepted"] for row in rows) else 2
 
 
