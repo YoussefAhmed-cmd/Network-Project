@@ -23,3 +23,6 @@ results/delayack_*/
 results/phase2_*/
 results_real/
 *.tmp
+
+# Final measurements are kept (see README section 11)
+!results/final/runs.csv

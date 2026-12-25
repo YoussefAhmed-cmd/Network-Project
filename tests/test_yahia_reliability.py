@@ -105,6 +105,7 @@ class WorkerReliabilityTests(unittest.TestCase):
                 w.add_rtt(0.156)
             self.assertGreaterEqual(w.rto(), 0.156 + CLOCK_GRANULARITY - 1e-4)
             w.logger.close()
+            w.packet_log.close()
 
     def test_karns_rule_ignores_retransmitted_rtt_and_adapts_on_clean_ack(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -146,6 +147,7 @@ class WorkerReliabilityTests(unittest.TestCase):
             self.assertIsNone(w.backed_off_rto)
             self.assertAlmostEqual(w.rto(), 0.45, places=6)
             w.logger.close()
+            w.packet_log.close()
 
     def test_worker_stops_after_six_resends(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -165,6 +167,7 @@ class WorkerReliabilityTests(unittest.TestCase):
             self.assertNotIn(9, w.pending)
             self.assertEqual(w.abandoned_acks, 1)
             w.logger.close()
+            w.packet_log.close()
 
     def test_worker_result_cache_never_recomputes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -187,6 +190,7 @@ class WorkerReliabilityTests(unittest.TestCase):
             self.assertEqual(w.cache_hits, 2)
             self.assertNotIn(4, w.pending)
             w.logger.close()
+            w.packet_log.close()
 
 
 class ServerFinishLateReackTests(unittest.TestCase):

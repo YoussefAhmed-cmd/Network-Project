@@ -34,6 +34,8 @@ KILL_FRACTION = 0.3  # client 1 is killed after 300 of 1,000 results
 SCENARIOS = {
     "baseline": {},
     "crash": {"kill_client_1": True},
+    "loss2": {"netem": "loss 2%"},    # loss2 and loss5 add points to the loss sweep plot
+    "loss5": {"netem": "loss 5%"},
     "loss10": {"netem": "loss 10%"},
     "delayack": {"netem": "delay 150ms", "hub_outbound_only": True},
     "reorder": {"netem": "delay 10ms 10ms"},

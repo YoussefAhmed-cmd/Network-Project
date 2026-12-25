@@ -1,189 +1,124 @@
 CSE361 - COMPUTER NETWORKS | FALL 2026
 PROJECT 2 - RJDAP (Distributed Fleet Defense)
-MILESTONE 1 / PHASE 1: UDP PROTOTYPE
+PHASE 3: FINAL SUBMISSION
 ============================================================
-Project's proposed custom protocol: FleetGuard-RJDAP v1
-Team members / IDs: [FILL IN ALL TEAM MEMBERS AND IDS]
+Protocol: FleetGuard-RJDAP v1 (UDP)
+Team 31: Youssef Ahmed, Ahmed Hossam, Ahmed Hashem, Khaled, Yahia
+Student IDs: [ADD IDS]
 
-DEMO VIDEO LINK (REQUIRED FOR LMS SUBMISSION):
-[PASTE A PUBLIC / UNLISTED 5-MINUTE VIDEO URL HERE]
-IMPORTANT: Upload your demo recording yourself and set access to
-"Anyone with the link can view". Replace the placeholder above.
-This package does NOT contain a video or a video-uploaded link.
+FINAL DEMO VIDEO LINK (anyone with the link can view):
+ADD LINK HERE
 
-1) REQUIREMENTS
----------------
-- Python 3.10 or newer
-- Windows or Linux
-- No third-party Python packages are required.
-- No administrator privileges are required for the local baseline.
-- UDP on localhost (127.0.0.1). Use the default local firewall rules.
+------------------------------------------------------------
+1) WHAT IS IN THIS FOLDER
+------------------------------------------------------------
+src/protocol.py        16-byte header, CRC32, fragmentation, ReceiptTag
+src/server.py          Command Hub: registration, dispatch, lease timeout,
+                       reassignment, exactly-once ledger, metrics
+src/worker.py          Worker: join, heartbeats, compute, result cache,
+                       adaptive RTO retransmission
+src/netlog.py          UDP socket wrapper, packet CSV log, built-in emulator
+run_experiments.py     Runs one or more test scenarios (1 hub + 4 workers)
+run_experiments.sh     Runs every scenario 5 times, then analyze.py
+analyze.py             min/median/max summary and plots from runs.csv
+tests/                 Unit tests and the Phase 1 baseline runner
+results/final/         Final measurements (see section 5)
+docs/Mini_RFC_Final.pdf           Final Mini-RFC
+docs/Technical_Report.pdf         Technical report
+docs/FleetGuard_Slides.pptx       Presentation slides
+docs/Demo_Video_Script.md         Who says what in the video
 
-2) FASTEST WAY TO RUN THE REQUIRED BASELINE
---------------------------------------------
-From the main project folder:
+------------------------------------------------------------
+2) REQUIREMENTS
+------------------------------------------------------------
+- Python 3.10 or newer. The protocol uses only the standard library.
+- Linux for the netem tests: iproute2 (tc) and tcpdump, run as root.
+- matplotlib only for the plots:  pip install matplotlib
+- Windows works for the code, the unit tests and the tests without netem.
+  Use "py" or "python" instead of "python3" on Windows.
 
-    python tests/run_baseline.py
+------------------------------------------------------------
+3) QUICK START
+------------------------------------------------------------
+Unit tests (34 tests, Linux or Windows):
 
-This runs FIVE independent baseline trials. Each trial automatically:
-  a) launches one UDP server / Command Hub;
-  b) launches four separate worker processes;
-  c) waits for four workers to register;
-  d) distributes and acknowledges 1,000 synthetic computation tasks;
-  e) checks that all 1,000 unique results were counted exactly once;
-  f) checks that no task was computed twice in the baseline;
-  g) writes per-packet logs and metric CSVs.
+    python3 -m unittest discover -s tests
 
-For a QUICK classroom demonstration:
+One baseline run, no root needed:
 
-    python tests/run_baseline.py --runs 1 --tasks 30
+    python3 run_experiments.py --scenarios baseline --runs 1
 
-For one full 1,000-task baseline run:
+Manual run in five terminals:
 
-    python tests/run_baseline.py --runs 1 --tasks 1000
+    python3 src/server.py --port 9000 --tasks 1000 --output results/manual
+    python3 src/worker.py --id 1 --port 9000      (and --id 2, 3, 4)
 
-To run protocol unit tests:
+------------------------------------------------------------
+4) REPRODUCING ALL RESULTS (LINUX)
+------------------------------------------------------------
+    sudo apt install iproute2 tcpdump python3-matplotlib
+    sudo ./run_experiments.sh
 
-    python tests/test_protocol.py -v
+This runs every scenario 5 times with 1 hub, 4 workers and 1,000 tasks,
+saves a pcap of every run, and then writes the summary and the plots.
+Run N uses seed N. One scenario at a time:
 
-Windows PowerShell users: If 'python' is not found, try 'py' instead.
-Linux users: If 'python' is not found, try 'python3' instead.
+    sudo python3 run_experiments.py --netem real --scenarios loss10 --runs 5 --out results/final/runs
+    python3 analyze.py --runs results/final/runs.csv
 
-3) MANUALLY RUN SERVER + 4 WORKERS (FIVE TERMINALS)
----------------------------------------------------
-In terminal 1:
+Scenario   netem command on lo (added and removed by the script)
+---------  -----------------------------------------------------------
+baseline   none
+crash      none; worker 1 is killed (SIGKILL) after 300 results
+loss10     tc qdisc add dev lo root netem loss 10% seed N
+loss2/5    same with loss 2% / 5% (extra points for the loss plot)
+delayack   tc qdisc add dev lo root handle 1: prio bands 4
+           tc qdisc add dev lo parent 1:4 handle 40: netem delay 150ms
+           tc filter add dev lo parent 1: protocol ip u32 match ip protocol 17 0xff
+              match ip sport 5000 0xffff flowid 1:4     (hub outbound only)
+reorder    tc qdisc add dev lo root netem delay 10ms 10ms seed N
+remove     tc qdisc del dev lo root
 
-    python src/server.py --host 127.0.0.1 --port 9000 --tasks 1000 --output results/manual
+The exact commands of every run are in its commands.txt. If a run is
+interrupted, remove the rules with: sudo tc qdisc del dev lo root
 
-In each separate terminal 2-5:
+Without root (Windows or Linux), the built-in emulator gives the same
+impairments in software, e.g.:
+    python src/server.py --port 9000 --loss 0.10 --seed 1
+    python src/worker.py --id 1 --port 9000 --loss 0.10 --seed 2
 
-    python src/worker.py --id 1 --port 9000
-    python src/worker.py --id 2 --port 9000
-    python src/worker.py --id 3 --port 9000
-    python src/worker.py --id 4 --port 9000
+------------------------------------------------------------
+5) RESULT FILES
+------------------------------------------------------------
+results/final/runs.csv              one row per run (all scenarios)
+results/final/summary.md, .csv      min/median/max per scenario
+results/final/plots/*.png           plots used in the report
+results/final/runs/<UTC>_<scenario>_seed<N>/
+    commands.txt                    netem commands of this run
+    metrics/summary.json            metrics of this run
+    metrics/tasks.csv               one row per task: worker, attempts,
+                                    reassignments, time
+    logs/server.jsonl, worker_*.jsonl   timestamped events
+    logs/*_packets.csv              every packet sent and received
+    capture.pcap                    tcpdump of UDP port 5000
 
-The server finishes after receiving all 1,000 results. Stop worker
-terminals using Ctrl+C. Alternatively use the automated baseline script
-above, which stops all processes automatically.
+To keep the submission small, logs/ and capture.pcap are kept for runs 1
+and 2 of each scenario; runs 3-5 keep commands.txt and metrics/.
 
-4) HOW INIT AND DATA ARE DEMONSTRATED
--------------------------------------
-RJDAP's application-level INIT equivalent is WORKER_JOIN.
-RJDAP's DATA exchanges are TASK_DISPATCH and TASK_RESULT.
-ACK_RESULT acknowledges the corresponding result.
-HEARTBEAT periodically advertises a one-byte ready-credit value.
+Measured on: Ubuntu in WSL2 (kernel 6.18), loopback interface, Python 3.
 
-Sequence:
-   Worker                 Command Hub
-      | -- WORKER_JOIN ------> |
-      | -- HEARTBEAT --------> |
-      | <----- TASK_DISPATCH - |
-      | -- TASK_RESULT ------> |
-      | <----- ACK_RESULT ---- |
-
-The server waits until all FOUR workers have joined. Task work consists
-of searching a 64-number range for one matching deterministic hash.
-The hash is a synthetic workload; it is NOT a cryptographic security tool.
-
-5) PROTOCOL DETAILS
---------------------
-- Transport: UDP only.
-- Custom fixed binary header: 16 bytes, network byte order.
-- Python struct format: !2sBBIHHI
-- Fields: Magic (2), Version (1), MsgType (1), Task_ID (4),
-  Worker_ID (2), Attempt_Num (2), Payload_Checksum (CRC32, 4).
-- Maximum ENTIRE application datagram: 512 bytes; application payload <=496.
-- Message types: WORKER_JOIN=1, HEARTBEAT=2, TASK_DISPATCH=3,
-  TASK_RESULT=4, ACK_RESULT=5.
-- Original feature #1: one-byte Ready Credit on JOIN/HEARTBEAT.
-- Original feature #2: ReceiptTag in ACK_RESULT is CRC32(Task_ID || result).
-- Idempotence: workers cache results by Task_ID, dispatcher counts a
-  task result once; duplicates trigger an ACK, not a second count.
-- Task lease: 500 ms until the Hub has measured a worker, then adaptive
-  (see section 10). A worker silent for 1 second is declared dead.
-
-See docs/Mini_RFC_Sections_1_to_3.pdf for precise offsets and sample
-hexadecimal datagram.
-
-6) RESULT FILES
----------------
-Baseline script creates results/baseline_<UTC-time>/ with:
-    all_runs.csv                 one summary row per trial
-    aggregate.json              min/median/max completion times
-    run_01/metrics/summary.csv  summary metrics
-    run_01/metrics/summary.json same data + extra trace fields
-    run_01/metrics/tasks.csv    one row per completed task
-    run_01/logs/server.jsonl    timestamped send/receive logs
-    run_01/logs/worker_1.jsonl  worker 1 packet + compute log
-    ... workers 2, 3 and 4     same format
-    run_01/logs/*console.txt   terminal output/errors
-
-Included with this package: results/baseline_5_runs/ containing five
-successful local test runs performed during prototype verification.
-The test did NOT use netem; it is Baseline (LAN) only.
-
-7) RECORDING WIRESHARK PCAP (NOT INCLUDED)
-------------------------------------------
-- Open Wireshark on your machine.
-- Select your loopback adapter (Windows: Npcap Loopback Adapter;
-  Linux: 'lo') and start packet capture.
-- Use the display filter: udp.port == 9000
-- Use the manual server/worker steps above, or capture the automated
-  script's dynamically assigned UDP port using the server_console.txt.
-- Stop recording and save the real capture as a .pcapng or .pcap.
-- Do not present application JSONL logs as actual packet captures.
-
-8) IMPORTANT SCOPE NOTES
-------------------------
-Included now (Milestone 1):
-  [x] Proposal (max 3 pages)
-  [x] Mini-RFC draft, mandatory Sections 1-3
-  [x] UDP JOIN/DATA/ACK server and worker prototype
-  [x] Four worker processes and baseline 1,000-task script
-  [x] JSONL packet logs, CSV measurements, unit tests
-  [ ] YOUR online 5-minute video URL (fill in above)
-  [ ] YOUR team members' names and student IDs (fill in above)
-
-Planned for Phase 2 / later grading:
-  - Fully document/extend fragmentation + reassembly for larger jobs.
-  - netem severe loss, delayed ACK, worker crash tests, plus real pcaps.
-  - More adaptive timeouts and worker idle-time instrumentation.
-  - At-most-once result accounting is implemented; physical exactly-once
-    execution across workers after a crash is not promised by this prototype.
-
-9) SUBMISSION INSTRUCTIONS
---------------------------
-1. Add all real group member names / IDs to the proposal and README.
-2. Read and personalize the proposed protocol choices / justifications.
-3. Run: python tests/run_baseline.py
-4. Record a 5-minute demonstration as outlined in DEMO_SCRIPT.txt.
-5. Upload the video and paste a working public viewing link above.
-6. Zip the project files and submit one copy per group to the LMS.
-
-10) PHASE 2: LEASE TIMEOUT, REASSIGNMENT AND WORKER CRASH TEST
---------------------------------------------------------------
-Worker crash test (client 1 is killed after 300 results), with pcap:
-
-    sudo apt install tcpdump iproute2
-    sudo python3 run_experiments.py --netem real --scenarios crash --runs 5 --out results_real/raw
-
-Without root or pcap, on Windows or Linux:
-
-    python run_experiments.py --scenarios crash --runs 5
-
-Other scenarios: baseline, loss10, delayack, reorder. The last three need
---netem real. The script adds and removes the tc rules on 'lo', and saves
-the exact commands in commands.txt in each run folder. If a run is
-interrupted hard, remove the rules with: sudo tc qdisc del dev lo root
-
-Where to look in a run folder:
-    logs/server.jsonl     events dispatch (with lease_ms), task_put_back
-                          (with reason), worker_dead, worker_back
-    metrics/tasks.csv     attempts and reassignments of each task
-    capture.pcap          UDP port 5000
-results_real/runs.csv has one row per run.
-
-Unit tests: python -m unittest discover -s tests
-
-Reference: CSE361 Project Description.pdf (Fall 2026), Project 2,
-Phase 1 requirements and originality guidance.
+------------------------------------------------------------
+6) PROTOCOL IN SHORT
+------------------------------------------------------------
+- Header (16 bytes, struct "!2sBBIHHI"): Magic "FG", Version 1, MsgType,
+  Task_ID, Worker_ID, Attempt_Num, Payload_Checksum (CRC32 of payload).
+- Messages: WORKER_JOIN=1, HEARTBEAT=2, TASK_DISPATCH=3, TASK_RESULT=4,
+  ACK_RESULT=5. Datagrams are at most 512 bytes; a 1,203-byte job is sent
+  as 3 fragments.
+- Own mechanisms: Ready Credit in JOIN/HEARTBEAT, and the ReceiptTag
+  CRC32(Task_ID || result) in ACK_RESULT.
+- Hub lease per worker: min(2 s, Mean + max(50 ms, 4 Dev) + 400 ms);
+  500 ms before the first sample. A worker silent for 1 s is dead.
+- Worker resend timer: RTO = SRTT + max(25 ms, 4 RTTVAR), 100 ms at first,
+  doubling, at most 6 resends.
+- Each task result is counted once; a repeated result gets another ACK.

@@ -51,6 +51,7 @@ class ReassignmentTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.hub = Dispatcher("127.0.0.1", 0, 10, Path(folder.name), 2, 0.5, 1.0, 5)
         self.addCleanup(self.hub.logger.close)
+        self.addCleanup(self.hub.packet_log.close)
         self.net = FakeEndpoint()
         for worker_id in (1, 2):
             self.receive(0.0, MsgType.WORKER_JOIN, 0, worker_id, 0, pack_credit(1))
@@ -80,7 +81,8 @@ class ReassignmentTests(unittest.TestCase):
         self.tick(0.0)
         self.assertEqual(self.last(), (1, 1, 1))
         self.tick(0.49)
-        self.assertEqual(len(self.net.sent), 1)
+        # A large job is sent as several fragments, so count dispatches, not packets.
+        self.assertEqual({(p.task_id, p.attempt) for p in self.net.sent}, {(1, 1)})
         self.tick(0.5)
         self.assertEqual(self.last(), (1, 2, 2))
         self.assertEqual(self.hub.reassigned_task_count, 1)
