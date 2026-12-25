@@ -78,6 +78,21 @@ def wait_for_results(log_path, wanted, hub):
     return True
 
 
+def count_out_of_order_fragments(log_dir):
+    """Sum fragments_out_of_order reported in worker_end events across all workers."""
+    total = 0
+    for path in sorted(log_dir.glob("worker_*.jsonl")):
+        with path.open("r", encoding="utf-8") as file:
+            for line in file:
+                line = line.strip()
+                if not line:
+                    continue
+                item = json.loads(line)
+                if item.get("event") == "worker_end":
+                    total += int(item.get("fragments_out_of_order", 0))
+    return total
+
+
 def check_run(name, summary, tasks, run_dir):
     """Return the list of acceptance criteria that this run did not meet."""
     problems = []
@@ -98,6 +113,8 @@ def check_run(name, summary, tasks, run_dir):
             problems.append("the hub did not detect the timeout")
     if name == "loss10" and not summary["duplicate_results_dropped"]:
         problems.append("duplicate suppression did not trigger")
+    if name == "reorder" and not summary["fragments_out_of_order"]:
+        problems.append("no out-of-order fragments observed in reorder scenario")
     return problems
 
 
@@ -156,8 +173,13 @@ def run_one(name, run_number, seed, args):
         processes = [p for p in (hub, *clients.values()) if p is not None]
         for process in processes:
             if process.poll() is None:
+                process.terminate()  # allow SIGTERM handler to write worker_end logs
+        for process in processes:
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
                 process.kill()
-            process.wait()
+                process.wait()
         if capture is not None:
             capture.terminate()  # tcpdump flushes the file on SIGTERM
             capture.wait()
@@ -169,6 +191,7 @@ def run_one(name, run_number, seed, args):
     summary = json.loads((run_dir / "metrics" / "summary.json").read_text(encoding="utf-8"))
     summary["clients_crashed"] = stopped
     summary["duplicate_executions"] = count_repeated_execution(logs)
+    summary["fragments_out_of_order"] = count_out_of_order_fragments(logs)
     problems = check_run(name, summary, args.tasks, run_dir)
     print(f"{name} run {run_number}: {summary['completed_tasks']}/{args.tasks} tasks, "
           f"{summary['total_completion_time_s']} s, "
@@ -215,7 +238,10 @@ def main():
                     writer.writeheader()
                 writer.writerow(row)
         scenario_rows = [row for row in rows if row["scenario"] == name]
-        for metric in ("reassigned_task_count", "duplicate_results_dropped", "worker_idle_time_ms"):
+        metrics = ("total_completion_time_s", "reassigned_task_count",
+                   "duplicate_results_dropped", "worker_idle_time_ms",
+                   "fragments_out_of_order")
+        for metric in metrics:
             values = [row[metric] for row in scenario_rows if isinstance(row.get(metric), (int, float))]
             stats = summarize(values)
             if stats is not None:
@@ -224,9 +250,12 @@ def main():
     # Persist the same per-invocation statistics printed above for the report.
     report_path = args.out.parent / "metric_summary.csv"
     report_rows = []
+    metrics = ("total_completion_time_s", "reassigned_task_count",
+               "duplicate_results_dropped", "worker_idle_time_ms",
+               "fragments_out_of_order")
     for name in args.scenarios:
         scenario_rows = [row for row in rows if row["scenario"] == name]
-        for metric in ("reassigned_task_count", "duplicate_results_dropped", "worker_idle_time_ms"):
+        for metric in metrics:
             values = [row[metric] for row in scenario_rows if isinstance(row.get(metric), (int, float))]
             stats = summarize(values)
             if stats is not None:
