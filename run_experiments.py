@@ -215,19 +215,24 @@ def main():
                     writer.writeheader()
                 writer.writerow(row)
         scenario_rows = [row for row in rows if row["scenario"] == name]
-        for metric in ("reassigned_task_count", "duplicate_results_dropped"):
-            stats = summarize([row[metric] for row in scenario_rows])
-            print(f"{name}: {metric} min/median/max = "
-                  f"{stats[0]}/{stats[1]}/{stats[2]}", flush=True)
+        for metric in ("reassigned_task_count", "duplicate_results_dropped", "worker_idle_time_ms"):
+            values = [row[metric] for row in scenario_rows if isinstance(row.get(metric), (int, float))]
+            stats = summarize(values)
+            if stats is not None:
+                print(f"{name}: {metric} min/median/max = "
+                      f"{stats[0]}/{stats[1]}/{stats[2]}", flush=True)
     # Persist the same per-invocation statistics printed above for the report.
     report_path = args.out.parent / "metric_summary.csv"
     report_rows = []
     for name in args.scenarios:
         scenario_rows = [row for row in rows if row["scenario"] == name]
-        for metric in ("reassigned_task_count", "duplicate_results_dropped"):
-            low, median, high = summarize([row[metric] for row in scenario_rows])
-            report_rows.append({"scenario": name, "metric": metric, "runs": len(scenario_rows),
-                                "min": low, "median": median, "max": high})
+        for metric in ("reassigned_task_count", "duplicate_results_dropped", "worker_idle_time_ms"):
+            values = [row[metric] for row in scenario_rows if isinstance(row.get(metric), (int, float))]
+            stats = summarize(values)
+            if stats is not None:
+                low, median, high = stats
+                report_rows.append({"scenario": name, "metric": metric, "runs": len(values),
+                                    "min": low, "median": median, "max": high})
     with report_path.open("w", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=["scenario", "metric", "runs", "min", "median", "max"])
         writer.writeheader()

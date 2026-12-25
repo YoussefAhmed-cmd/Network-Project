@@ -1,0 +1,6 @@
+scenario,run,seed,folder,accepted,protocol,status,timestamp_utc,requested_tasks,completed_tasks,unique_results_counted,registered_worker_count,total_completion_time_s,reassigned_task_count,lease_timeout_count,workers_declared_dead,duplicate_results_dropped,late_reacks_sent,invalid_packets_dropped,packets_sent,packets_received,worker_idle_time_ms,clients_crashed,duplicate_executions
+baseline,1,1,20261225T141116Z_baseline_seed1,True,FleetGuard-RJDAP v1,PASS,2026-12-25T14:11:17+00:00,1000,1000,1000,4,0.6284,0,0,0,0,0,0,4000,1012,1119.907,0,0
+baseline,2,2,20261225T141117Z_baseline_seed2,True,FleetGuard-RJDAP v1,PASS,2026-12-25T14:11:19+00:00,1000,1000,1000,4,0.6409,0,0,0,0,0,0,4000,1012,1132.701,0,0
+baseline,3,3,20261225T141119Z_baseline_seed3,True,FleetGuard-RJDAP v1,PASS,2026-12-25T14:11:20+00:00,1000,1000,1000,4,0.6639,0,0,0,0,0,0,4000,1016,1272.679,0,0
+baseline,4,4,20261225T141120Z_baseline_seed4,True,FleetGuard-RJDAP v1,PASS,2026-12-25T14:11:22+00:00,1000,1000,1000,4,0.6645,0,0,0,0,0,0,4000,1013,1104.403,0,0
+baseline,5,5,20261225T141122Z_baseline_seed5,True,FleetGuard-RJDAP v1,PASS,2026-12-25T14:11:23+00:00,1000,1000,1000,4,0.6831,0,0,0,0,0,0,4000,1015,1166.137,0,0

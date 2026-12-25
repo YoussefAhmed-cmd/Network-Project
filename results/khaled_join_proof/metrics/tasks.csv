@@ -1,0 +1,6 @@
+task_id,accepted_worker_id,attempts,reassignments,elapsed_ms,result_value
+1,1,1,0,3.682,117
+2,1,1,0,0.993,181
+3,1,1,0,0.82,245
+4,1,1,0,1.502,309
+5,1,1,0,0.491,373

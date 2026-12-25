@@ -1,0 +1,19 @@
+{
+  "protocol": "FleetGuard-RJDAP v1",
+  "status": "PASS",
+  "timestamp_utc": "2026-12-25T14:11:14+00:00",
+  "requested_tasks": 5,
+  "completed_tasks": 5,
+  "unique_results_counted": 5,
+  "registered_worker_count": 1,
+  "total_completion_time_s": 0.6876,
+  "reassigned_task_count": 0,
+  "lease_timeout_count": 0,
+  "workers_declared_dead": 0,
+  "duplicate_results_dropped": 0,
+  "late_reacks_sent": 0,
+  "invalid_packets_dropped": 0,
+  "packets_sent": 20,
+  "packets_received": 10,
+  "worker_idle_time_ms": 8.731
+}

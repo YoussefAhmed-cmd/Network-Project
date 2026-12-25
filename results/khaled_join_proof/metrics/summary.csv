@@ -1,0 +1,2 @@
+protocol,status,timestamp_utc,requested_tasks,completed_tasks,unique_results_counted,registered_worker_count,total_completion_time_s,reassigned_task_count,lease_timeout_count,workers_declared_dead,duplicate_results_dropped,late_reacks_sent,invalid_packets_dropped,packets_sent,packets_received,worker_idle_time_ms
+FleetGuard-RJDAP v1,PASS,2026-12-25T14:11:14+00:00,5,5,5,1,0.6876,0,0,0,0,0,0,20,10,8.731

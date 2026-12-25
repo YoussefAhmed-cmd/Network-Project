@@ -102,6 +102,8 @@ class Dispatcher:
         self.packets_sent = 0
         self.packets_received = 0
         self.started_at = 0.0
+        self._last_idle_tick: float | None = None
+        self.worker_idle_time_s = 0.0
         self._in_finish_grace = False
 
     def send(self, endpoint: UdpEndpoint, message_type: MsgType, task_id: int,
@@ -174,6 +176,25 @@ class Dispatcher:
                 job = self.jobs[self.next_task_id] = Job(self.next_task_id, first_sent=now)
                 self.next_task_id += 1
                 self.dispatch(endpoint, job, worker_id, now)
+
+    # --- Khaled core: worker idle time accounting ---
+
+    def update_idle_time(self, now: float) -> None:
+        """Accumulate total time (seconds) that eligible workers had no leased job."""
+        if self._last_idle_tick is None:
+            self._last_idle_tick = now
+            return
+        dt = max(0.0, now - self._last_idle_tick)
+        self._last_idle_tick = now
+        if dt == 0.0 or not self.workers:
+            return
+        busy_workers = {job.worker_id for job in self.jobs.values() if job.leased}
+        idle_count = sum(
+            1 for worker_id, worker in self.workers.items()
+            if not worker.dead and not worker.on_probation and worker.credit > 0
+            and worker_id not in busy_workers
+        )
+        self.worker_idle_time_s += idle_count * dt
 
     # --- Youssef core: reassignment ---
 
@@ -322,7 +343,7 @@ class Dispatcher:
             "invalid_packets_dropped": self.invalid_packets_dropped,
             "packets_sent": self.packets_sent,
             "packets_received": self.packets_received,
-            "worker_idle_time_ms": "Phase 2 metric - not measured in prototype",
+            "worker_idle_time_ms": round(self.worker_idle_time_s * 1000.0, 3),
         }
         (metrics / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         with (metrics / "summary.csv").open("w", encoding="utf-8", newline="") as file:
@@ -379,7 +400,10 @@ class Dispatcher:
                     failure = "Baseline run exceeded task processing deadline"
                     break
                 self.check_timers(now)
+                self.update_idle_time(now)
                 self.dispatch_next(endpoint, now)
+            if self._last_idle_tick is not None:
+                self.update_idle_time(time.monotonic())
             duration = time.monotonic() - start
             passed = len(self.completed) == self.total_tasks and len(self.seen_worker_ids) >= self.min_workers
             self.finish(endpoint, duration, passed, failure)

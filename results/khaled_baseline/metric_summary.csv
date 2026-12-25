@@ -1,0 +1,4 @@
+scenario,metric,runs,min,median,max
+baseline,reassigned_task_count,5,0,0,0
+baseline,duplicate_results_dropped,5,0,0,0
+baseline,worker_idle_time_ms,5,1104.403,1132.701,1272.679
