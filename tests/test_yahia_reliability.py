@@ -113,6 +113,7 @@ class WorkerReliabilityTests(unittest.TestCase):
             t0 = 100.0
             dispatch1 = decode_packet(encode_packet(MsgType.TASK_DISPATCH, 1, 1, 1, pack_task(1)))
             w.on_task(ep, dispatch1, t0)
+            w.compute_next(ep)
             w.pending[1].first_sent = t0
             w.pending[1].last_sent = t0
 
@@ -135,6 +136,7 @@ class WorkerReliabilityTests(unittest.TestCase):
             # Next fresh task succeeds without resend -> valid RTT sample initializes SRTT
             dispatch2 = decode_packet(encode_packet(MsgType.TASK_DISPATCH, 2, 1, 1, pack_task(2)))
             w.on_task(ep, dispatch2, t0 + 0.20)
+            w.compute_next(ep)
             w.pending[2].first_sent = t0 + 0.20
             w.pending[2].last_sent = t0 + 0.20
             ack2 = decode_packet(
@@ -154,6 +156,7 @@ class WorkerReliabilityTests(unittest.TestCase):
             now = 50.0
             dispatch = decode_packet(encode_packet(MsgType.TASK_DISPATCH, 9, 1, 1, pack_task(9)))
             w.on_task(ep, dispatch, now)
+            w.compute_next(ep)
             w.pending[9].first_sent = now
             w.pending[9].last_sent = now
 
@@ -173,6 +176,7 @@ class WorkerReliabilityTests(unittest.TestCase):
             dispatch1 = decode_packet(encode_packet(MsgType.TASK_DISPATCH, 4, 1, 1, pack_task(4)))
             dispatch2 = decode_packet(encode_packet(MsgType.TASK_DISPATCH, 4, 1, 2, pack_task(4)))
             w.on_task(ep, dispatch1, 10.0)
+            w.compute_next(ep)
             w.on_task(ep, dispatch2, 10.1)
             self.assertEqual(w.executions, 1)
             self.assertEqual(w.cache_hits, 1)

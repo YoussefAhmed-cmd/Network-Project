@@ -171,6 +171,8 @@ If a run is forcibly interrupted before cleanup finishes, run the command above 
 | `tests/test_protocol.py` | Unit tests for header, CRC32, `try_decode`, fragmentation, `Reassembler`, and `PacketLog` | `python tests/test_protocol.py -v` |
 | `tests/prove_khaled_join.py` | Starts Worker 1 before the hub to prove `WORKER_JOIN` retry and registration | `python tests/prove_khaled_join.py` |
 | `analyze_duplicate_evidence.py` | Scans `server_packets.csv` files for tasks with ≥ 2 received `TASK_RESULT` rows | `python analyze_duplicate_evidence.py <run_root>` |
+| `extract_pcap_excerpts.py` | Extracts decoded wire-level `.pcap` tables for all 5 scenarios into `results_real/evidence/pcap_excerpts.md` | `--raw`, `--out` |
+| `plot_results.py` | Generates `results_real/metric_summary_all.csv` and 4 PNG charts in `results_real/plots/` (stdlib + Pillow) | `--runs-csv`, `--summary-out`, `--plots-dir` |
 
 **Running the Phase 2 `reorder` test on Linux (5 runs × 1,000 tasks, with `.pcap`):**
 
@@ -225,14 +227,32 @@ results_real/
 
 ### 6.5.4 `fragments_out_of_order` Reporting & `.pcap` Evidence
 
-After all five real-`netem` scenarios are executed on the shared Linux host/VM, populate the table below by summing `fragments_out_of_order` from each run's `worker_1..4.jsonl` (`worker_end` event):
+After executing all five real-`netem` scenarios (`5` runs × `1,000` tasks each, seeds `1..5`, `4` workers) on Linux (`lo`, UDP port `5000`), the summed `fragments_out_of_order` values across `worker_1..4.jsonl` (`worker_end` event) are:
 
 | Scenario | Runs | `fragments_out_of_order` min / median / max | Notes |
-| --- | ---: | --- | --- |
-| `baseline` | 5 | pending real Phase 2 runs | Expected `0` on loopback without jitter |
-| `crash` | 5 | pending real Phase 2 runs | Expected `0` without jitter |
-| `loss10` | 5 | pending real netem runs | Expected `0` (loss drops fragments rather than reordering them) |
-| `delayack` | 5 | pending real netem runs | Expected `0` (constant `150 ms` delay preserves FIFO order) |
-| `reorder` (`delay 10ms 10ms`) | 5 | pending real netem runs | Expected `> 0`; jitter allows later fragments to overtake earlier ones |
+| --- | ---: | :---: | --- |
+| `baseline` | 5 | `0 / 0 / 0` | Loopback without jitter; FIFO order preserved |
+| `crash` | 5 | `0 / 0 / 0` | No jitter; worker crash triggers lease timeout and reassignment only |
+| `loss10` | 5 | `318 / 360 / 378` | When fragment `0/3` is dropped by `loss 10%`, arriving fragments `1/3` and `2/3` have `index != next_expected`, incrementing `fragments_out_of_order` |
+| `delayack` | 5 | `0 / 0 / 0` | Constant `150 ms` outbound delay preserves FIFO order |
+| `reorder` (`delay 10ms 10ms`) | 5 | `1138 / 1187 / 1193` | Jitter actively reorders 3-fragment dispatches; all 1,000 tasks reassemble and complete cleanly |
 
-**Required `.pcap` evidence (Phase 2):** retain `capture.pcap` from at least **2 runs** of `reorder` and include one Wireshark/`tshark` excerpt showing all 3 fragments (`frag_index` 0, 1, 2) of a single `TASK_DISPATCH` arriving out of order at the worker and completing cleanly.
+**Full Phase 2 metrics summary (`min / median / max` across 5 clean runs per scenario — source: `results_real/metric_summary_all.csv`, charts in `results_real/plots/`):**
+
+| Scenario | `total_completion_time_s` | `reassigned_task_count` | `duplicate_results_dropped` | `worker_idle_time_ms` |
+| --- | :---: | :---: | :---: | :---: |
+| `baseline` | `0.9259 / 0.9473 / 0.9654` | `0 / 0 / 0` | `0 / 0 / 0` | `2347.376 / 2544.959 / 2636.18` |
+| `crash` | `1.3019 / 1.3694 / 1.4329` | `1 / 1 / 1` | `0 / 0 / 0` | `3160.578 / 3379.594 / 3572.027` |
+| `reorder` | `27.1087 / 27.3828 / 28.2968` | `0 / 0 / 0` | `0 / 0 / 1` | `85851.312 / 86787.876 / 89781.721` |
+| `delayack` | `152.4391 / 152.8508 / 153.215` | `0 / 0 / 0` | `4 / 4 / 7` | `461190.641 / 462449.449 / 463447.865` |
+| `loss10` | `180.9053 / 199.0748 / 216.2843` | `254 / 270 / 306` | `119 / 122 / 135` | `478855.273 / 526970.762 / 574835.198` |
+
+**Verified `.pcap` evidence (`reorder`):** all **5** `reorder` runs retain `capture.pcap` in `results_real/raw/`. Below is the decoded excerpt from `results_real/raw/20261225T162433Z_reorder_seed1/capture.pcap` (**Task 1**, frames 5–9; full excerpts for all 5 scenarios are in `results_real/evidence/pcap_excerpts.md`), showing fragments `0/3`, `2/3`, `1/3` arriving out of order, reassembling cleanly, and receiving `ACK_RESULT`:
+
+| Frame | Time (UTC) | +ms | Src → Dst | MsgType | Task | Worker | Att | Frag | Bytes |
+| ---: | --- | ---: | --- | --- | ---: | ---: | ---: | :---: | ---: |
+| 5 | `16:24:34.822` | 0.00 | `127.0.0.1:5000 → 127.0.0.1:42331` | `TASK_DISPATCH` | 1 | 1 | 1 | 0/3 | 512 |
+| 6 | `16:24:34.826` | 4.03 | `127.0.0.1:5000 → 127.0.0.1:42331` | `TASK_DISPATCH` | 1 | 1 | 1 | 2/3 | 239 |
+| 7 | `16:24:34.828` | 5.81 | `127.0.0.1:5000 → 127.0.0.1:42331` | `TASK_DISPATCH` | 1 | 1 | 1 | 1/3 | 512 |
+| 8 | `16:24:34.839` | 16.56 | `127.0.0.1:42331 → 127.0.0.1:5000` | `TASK_RESULT` | 1 | 1 | 1 | — | 21 |
+| 9 | `16:24:34.844` | 22.33 | `127.0.0.1:5000 → 127.0.0.1:42331` | `ACK_RESULT` | 1 | 1 | 1 | — | 20 |

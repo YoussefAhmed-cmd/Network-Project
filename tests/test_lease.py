@@ -79,8 +79,10 @@ class ReassignmentTests(unittest.TestCase):
     def test_expired_lease_moves_job_and_starts_probation(self):
         self.tick(0.0)
         self.assertEqual(self.last(), (1, 1, 1))
+        sent_after_dispatch = len(self.net.sent)
+        self.assertGreaterEqual(sent_after_dispatch, 1)
         self.tick(0.49)
-        self.assertEqual(len(self.net.sent), 1)
+        self.assertEqual(len(self.net.sent), sent_after_dispatch)
         self.tick(0.5)
         self.assertEqual(self.last(), (1, 2, 2))
         self.assertEqual(self.hub.reassigned_task_count, 1)

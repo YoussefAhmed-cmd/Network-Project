@@ -185,5 +185,51 @@ results_real/runs.csv has one row per run.
 
 Unit tests: python -m unittest discover -s tests
 
+11) PHASE 2: FULL EXPERIMENT SUITE, EVIDENCE & PLOTS
+---------------------------------------------------
+Tested environment:
+    - OS / Kernel : Linux (Ubuntu), 7.0.0-22-generic x86_64
+    - Python      : Python 3.14.4
+    - System tools: iproute2 (tc + netem), tcpdump
+    - Plotting    : Pillow (PIL) for plot_results.py (no matplotlib/numpy needed)
+
+Run all 5 real-netem scenarios (one at a time; all share 'lo' and UDP port 5000):
+
+    sudo python3 run_experiments.py --netem real --scenarios baseline --runs 5 --out results_real/raw
+    sudo python3 run_experiments.py --netem real --scenarios crash    --runs 5 --out results_real/raw
+    sudo python3 run_experiments.py --netem real --scenarios reorder  --runs 5 --out results_real/raw
+    sudo python3 run_experiments.py --netem real --scenarios delayack --runs 5 --out results_real/raw
+    sudo python3 run_experiments.py --netem real --scenarios loss10   --runs 5 --out results_real/raw
+
+Exact Linux tc netem commands applied on 'lo' (replace <SEED> with run seed 1..5):
+    - baseline : (none)
+    - crash    : (none; Client 1 is hard-killed at 30% / 300 completed tasks)
+    - loss10   : sudo tc qdisc add dev lo root netem loss 10% seed <SEED>
+    - reorder  : sudo tc qdisc add dev lo root netem delay 10ms 10ms seed <SEED>
+    - delayack : (hub outbound only on UDP sport 5000)
+                 sudo tc qdisc add dev lo root handle 1: prio bands 4
+                 sudo tc qdisc add dev lo parent 1:4 handle 40: netem delay 150ms
+                 sudo tc filter add dev lo parent 1: protocol ip u32 match ip protocol 17 0xff match ip sport 5000 0xffff flowid 1:4
+    - cleanup  : sudo tc qdisc del dev lo root
+
+Reproduce evidence extraction and .pcap excerpts (outputs to results_real/evidence/):
+
+    python3 analyze_duplicate_evidence.py results_real/raw --out results_real/evidence/duplicate_evidence.csv
+    python3 tests/run_delayack_yahia.py --prove-jsonl results_real/raw/20261225T163141Z_delayack_seed1/logs/worker_1.jsonl > results_real/evidence/delayack_proof.txt
+    python3 tests/prove_khaled_join.py --pcap results_real/raw/20261225T161308Z_baseline_seed1/capture.pcap > results_real/evidence/baseline_join_pcap_proof.txt
+    python3 extract_pcap_excerpts.py
+
+Reproduce combined min/median/max summary CSV and PNG charts:
+
+    python3 plot_results.py
+
+Generated outputs:
+    results_real/metric_summary_all.csv           5 scenarios x 5 metrics (min/median/max)
+    results_real/evidence/duplicate_evidence.csv  tasks with >= 2 received TASK_RESULTs
+    results_real/evidence/delayack_proof.txt      delayed ACK retransmission-stop & RTO proof
+    results_real/evidence/baseline_join_pcap_proof.txt  WORKER_JOIN/HEARTBEAT pcap proof
+    results_real/evidence/pcap_excerpts.md        wire-level excerpts for all 5 scenarios
+    results_real/plots/*.png                      4 summary bar charts with min-max whiskers
+
 Reference: CSE361 Project Description.pdf (Fall 2026), Project 2,
 Phase 1 requirements and originality guidance.
